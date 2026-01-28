@@ -1,0 +1,5 @@
+disabled_rules:
+  - identifier_name
+  - large_tuple
+  - force_cast
+  - opening_brace

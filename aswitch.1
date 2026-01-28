@@ -1,0 +1,100 @@
+.TH ASWITCH 1 "January 2026" "aswitch" "User Commands"
+.SH NAME
+aswitch \- macOS audio output device switcher
+.SH SYNOPSIS
+.B aswitch
+.RI [ command ]
+.RI [ options ]
+.RI [ device ]
+.SH DESCRIPTION
+.B aswitch
+lists and switches macOS audio output devices using CoreAudio.
+.PP
+When invoked with no arguments, lists all output devices.
+.SH COMMANDS
+.TP
+.B list
+List all output devices, numbered. The current default is marked with
+.BR * .
+This is the default command.
+.TP
+.B get
+Print the name of the current default output device.
+.TP
+.B set \fIdevice\fR
+Switch the default output device.
+.I device
+can be:
+.RS
+.TP
+.I number
+Device index from
+.BR list .
+.TP
+.I string
+Case\-insensitive substring match against device names.
+.TP
+.I uid
+Exact CoreAudio device UID (stable across reboots).
+.RE
+.PP
+If the first argument is not a known command, it is treated as an implicit
+.B set
+for backwards compatibility.
+.SH OPTIONS
+.TP
+.B \-h\fR, \fB\-\-help
+Show usage information and exit.
+.TP
+.B \-\-json
+Output as JSON. All commands produce objects with the fields
+.BR index ,
+.BR name ,
+.BR uid ,
+and
+.BR default .
+.B list
+returns an array;
+.B get
+and
+.B set
+return a single object.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Error (invalid index, no matching device, or failed to set device).
+Diagnostic messages are printed to stderr.
+.SH EXAMPLES
+List devices:
+.PP
+.RS
+.nf
+$ aswitch
+1: MacBook Pro Speakers *
+2: AirPods Pro
+.fi
+.RE
+.PP
+Switch by name:
+.PP
+.RS
+.nf
+$ aswitch set airpods
+Switched to: AirPods Pro
+.fi
+.RE
+.PP
+Save and restore with JSON:
+.PP
+.RS
+.nf
+$ PREV=$(aswitch get \-\-json | jq \-r .uid)
+$ aswitch set airpods
+$ aswitch set "$PREV"
+.fi
+.RE
+.SH SEE ALSO
+.BR coreaudiod (8)

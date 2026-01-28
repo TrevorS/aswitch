@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  validate:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: brew install swift-format swiftlint
+
+      - name: Format check
+        run: |
+          swift-format -r Sources Tests | diff - /dev/null
+          # Fails if swift-format would change anything
+
+      - name: Lint
+        run: swiftlint lint --strict Sources Tests
+
+      - name: Build
+        run: swift build
+
+      - name: Test
+        run: swift test
