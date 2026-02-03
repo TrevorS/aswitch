@@ -9,9 +9,11 @@ macOS audio output device switcher. Uses CoreAudio directly — no dependencies.
 ## Install
 
 ```bash
-swift build -c release
-cp .build/release/audioswitcher /usr/local/bin/aswitch
+make install                      # installs to ~/.local/bin/aswitch
+make install PREFIX=/usr/local    # or system-wide
 ```
+
+Ensure `~/.local/bin` is in your PATH.
 
 ## Usage
 
