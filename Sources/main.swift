@@ -2,7 +2,30 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 
+// MARK: - Utilities
+
+func fail(_ msg: String) -> Never {
+  fputs("Error: \(msg)\n", stderr)
+  exit(1)
+}
+
 // MARK: - CoreAudio helpers
+
+/// Convert a CoreAudio status code to a human-readable error string
+func statusToString(_ status: OSStatus) -> String {
+  // CoreAudio status codes are often four-char codes (FourChar)
+  let data = Data([
+    UInt8(truncatingIfNeeded: Int(status) & 0xFF),
+    UInt8(truncatingIfNeeded: (Int(status) >> 8) & 0xFF),
+    UInt8(truncatingIfNeeded: (Int(status) >> 16) & 0xFF),
+    UInt8(truncatingIfNeeded: (Int(status) >> 24) & 0xFF),
+  ])
+  if let string = String(data: data, encoding: .utf8) {
+    let filtered = String(string.filter { $0 != "\0" })
+    return filtered.isEmpty ? "unknown error (\(status))" : "\(filtered) (\(status))"
+  }
+  return "unknown error (\(status))"
+}
 
 func getDeviceIDs() -> [AudioDeviceID] {
   var addr = AudioObjectPropertyAddress(
@@ -43,12 +66,12 @@ func deviceName(_ id: AudioDeviceID) -> String {
     mScope: kAudioObjectPropertyScopeGlobal,
     mElement: kAudioObjectPropertyElementMain
   )
-  var name: CFString = "" as CFString
-  var size = UInt32(MemoryLayout<CFString>.size)
+  var name: Unmanaged<CFString>!
+  var size = UInt32(MemoryLayout<Unmanaged<CFString>>.size)
   guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &name) == noErr else {
     return "Unknown"
   }
-  return name as String
+  return name.takeRetainedValue() as String
 }
 
 func deviceUID(_ id: AudioDeviceID) -> String {
@@ -57,12 +80,12 @@ func deviceUID(_ id: AudioDeviceID) -> String {
     mScope: kAudioObjectPropertyScopeGlobal,
     mElement: kAudioObjectPropertyElementMain
   )
-  var uid: CFString = "" as CFString
-  var size = UInt32(MemoryLayout<CFString>.size)
+  var uid: Unmanaged<CFString>!
+  var size = UInt32(MemoryLayout<Unmanaged<CFString>>.size)
   guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &uid) == noErr else {
     return ""
   }
-  return uid as String
+  return uid.takeRetainedValue() as String
 }
 
 func getDefaultOutput() -> AudioDeviceID {
@@ -73,40 +96,46 @@ func getDefaultOutput() -> AudioDeviceID {
   )
   var id: AudioDeviceID = 0
   var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-  AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id)
+  let status = AudioObjectGetPropertyData(
+    AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id)
+  guard status == noErr else {
+    fail("could not get default output device: \(statusToString(status))")
+  }
   return id
 }
 
-func setDefaultOutput(_ id: AudioDeviceID) -> Bool {
+func setDefaultOutput(_ id: AudioDeviceID) {
   var addr = AudioObjectPropertyAddress(
     mSelector: kAudioHardwarePropertyDefaultOutputDevice,
     mScope: kAudioObjectPropertyScopeGlobal,
     mElement: kAudioObjectPropertyElementMain
   )
   var devID = id
-  return AudioObjectSetPropertyData(
+  let status = AudioObjectSetPropertyData(
     AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil,
     UInt32(MemoryLayout<AudioDeviceID>.size), &devID
-  ) == noErr
+  )
+  guard status == noErr else {
+    let uid = deviceUID(id)
+    fail(
+      "failed to set output device \(uid.isEmpty ? "(unknown UID)" : uid): \(statusToString(status))"
+    )
+  }
 }
 
 // MARK: - Output
 
 func printJSON(_ value: Any) {
-  if let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]),
+  guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]),
     let str = String(data: data, encoding: .utf8)
-  {
-    print(str)
+  else {
+    fail("could not serialize JSON output")
   }
+  print(str)
 }
 
 func deviceInfo(_ id: AudioDeviceID, index: Int, isDefault: Bool) -> [String: Any] {
   ["index": index, "name": deviceName(id), "uid": deviceUID(id), "default": isDefault]
-}
-
-func fail(_ msg: String) -> Never {
-  fputs("Error: \(msg)\n", stderr)
-  exit(1)
 }
 
 // MARK: - Commands
@@ -181,8 +210,14 @@ func resolve(_ query: String, devices: [AudioDeviceID]) -> (AudioDeviceID, Int)?
   }
   // then case-insensitive name substring
   let lower = query.lowercased()
-  if let idx = devices.firstIndex(where: { deviceName($0).lowercased().contains(lower) }) {
-    return (devices[idx], idx + 1)
+  let matches = devices.enumerated().filter { deviceName($0.element).lowercased().contains(lower) }
+  if let first = matches.first {
+    if matches.count > 1 {
+      let names = matches.map { "\($0.offset + 1): \(deviceName($0.element))" }.joined(
+        separator: ", ")
+      fputs("Warning: \(matches.count) devices match \"\(query)\": \(names)\n", stderr)
+    }
+    return (first.element, first.offset + 1)
   }
   return nil
 }
@@ -191,11 +226,14 @@ func cmdSet(query: String, json: Bool, devices: [AudioDeviceID], defaultID: Audi
   guard let (target, idx) = resolve(query, devices: devices) else {
     fail("no device matching \"\(query)\"")
   }
-  guard setDefaultOutput(target) else {
-    fail("failed to set output device")
+  let alreadyDefault = target == defaultID
+  if !alreadyDefault {
+    setDefaultOutput(target)
   }
   if json {
     printJSON(deviceInfo(target, index: idx, isDefault: true))
+  } else if alreadyDefault {
+    print("Already on: \(deviceName(target))")
   } else {
     print("Switched to: \(deviceName(target))")
   }
@@ -213,6 +251,9 @@ if args.contains("-h") || args.contains("--help") {
 }
 
 let outputDevices = getDeviceIDs().filter(isOutputDevice)
+if outputDevices.isEmpty {
+  fail("no output devices found")
+}
 let defaultID = getDefaultOutput()
 
 let command = args.first ?? "list"

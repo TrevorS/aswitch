@@ -11,7 +11,7 @@ aswitch is a macOS CLI tool for listing and switching audio output devices using
 ```bash
 make              # Show help (default target)
 make build        # swift build
-make test         # swift test (21 XCTest integration tests)
+make test         # swift test (22 XCTest integration tests)
 make format       # swift-format -i -r Sources Tests
 make lint         # swiftlint lint --strict Sources Tests
 make validate     # format → lint → build → test
@@ -27,7 +27,15 @@ swift test --filter AudioSwitcherTests/testListJSON
 
 ## Architecture
 
-Single-file CLI (`Sources/main.swift`) with top-level code — no library target. Tests (`Tests/AudioSwitcherTests.swift`) are integration tests that invoke the built binary via `Process` and assert on stdout/stderr/exit code.
+Single-file CLI (`Sources/main.swift`) with top-level code — no library target. Code is organized into sections:
+
+- **Utilities** — `fail()` for error handling
+- **CoreAudio helpers** — device enumeration, get/set default output
+- **Output** — JSON formatting, device info construction
+- **Commands** — `cmdList`, `cmdGet`, `cmdSet`, `resolve`
+- **Main** — argument parsing and dispatch
+
+Tests (`Tests/AudioSwitcherTests.swift`) are integration tests that invoke the built binary via `Process` and assert on stdout/stderr/exit code.
 
 The binary is at `.build/debug/audioswitcher`. The Package.swift target is named `audioswitcher`.
 
@@ -45,4 +53,4 @@ Subcommands: `list` (default), `get`, `set <device>`. Bare numeric/string args a
 ## Tooling
 
 - **Formatter**: `swift-format` (installed via Homebrew)
-- **Linter**: `swiftlint` with `.swiftlint.yml` disabling rules that conflict with swift-format (`opening_brace`) and rules unsuited for a small CLI (`identifier_name`, `large_tuple`, `force_cast`)
+- **Linter**: `swiftlint` with `.swiftlint.yml` disabling rules that conflict with swift-format (`opening_brace`, `trailing_comma`) and rules unsuited for a small CLI (`identifier_name`, `large_tuple`, `force_cast`)

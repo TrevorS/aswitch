@@ -118,7 +118,8 @@ final class AudioSwitcherTests: XCTestCase {
   func testSetByIndex() throws {
     let result = try exec(["set", "1"])
     XCTAssertEqual(result.status, 0)
-    XCTAssertTrue(result.stdout.contains("Switched to:"))
+    XCTAssertTrue(
+      result.stdout.contains("Switched to:") || result.stdout.contains("Already on:"))
   }
 
   func testSetByName() throws {
@@ -128,7 +129,8 @@ final class AudioSwitcherTests: XCTestCase {
     guard fragment.count >= 2 else { return }
     let result = try exec(["set", fragment])
     XCTAssertEqual(result.status, 0)
-    XCTAssertTrue(result.stdout.contains("Switched to:"))
+    XCTAssertTrue(
+      result.stdout.contains("Switched to:") || result.stdout.contains("Already on:"))
   }
 
   func testSetByUID() throws {
@@ -136,7 +138,8 @@ final class AudioSwitcherTests: XCTestCase {
     let uid = obj["uid"] as! String
     let result = try exec(["set", uid])
     XCTAssertEqual(result.status, 0)
-    XCTAssertTrue(result.stdout.contains("Switched to:"))
+    XCTAssertTrue(
+      result.stdout.contains("Switched to:") || result.stdout.contains("Already on:"))
   }
 
   func testSetJSON() throws {
@@ -150,7 +153,19 @@ final class AudioSwitcherTests: XCTestCase {
   func testBareSetStillWorks() throws {
     let result = try exec(["1"])
     XCTAssertEqual(result.status, 0)
-    XCTAssertTrue(result.stdout.contains("Switched to:"))
+    XCTAssertTrue(
+      result.stdout.contains("Switched to:") || result.stdout.contains("Already on:"))
+  }
+
+  func testSetToCurrentDeviceSaysAlreadyOn() throws {
+    // Get current device name
+    let current = try exec(["get"]).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+    // Set to exact same device
+    let result = try exec(["set", current])
+    XCTAssertEqual(result.status, 0)
+    XCTAssertTrue(
+      result.stdout.contains("Already on:"), "Expected 'Already on:' when setting to current device"
+    )
   }
 
   // MARK: - Help

@@ -32,7 +32,8 @@ Device index from
 .BR list .
 .TP
 .I string
-Case\-insensitive substring match against device names.
+Case\-insensitive substring match against device names. If multiple devices
+match, a warning is printed to stderr and the first match is used.
 .TP
 .I uid
 Exact CoreAudio device UID (stable across reboots).
@@ -65,8 +66,8 @@ return a single object.
 Success.
 .TP
 .B 1
-Error (invalid index, no matching device, or failed to set device).
-Diagnostic messages are printed to stderr.
+Error (no output devices found, invalid index, no matching device, or failed
+to set device). Diagnostic messages are printed to stderr.
 .SH EXAMPLES
 List devices:
 .PP
@@ -84,6 +85,15 @@ Switch by name:
 .nf
 $ aswitch set airpods
 Switched to: AirPods Pro
+.fi
+.RE
+.PP
+If the device is already the default:
+.PP
+.RS
+.nf
+$ aswitch set airpods
+Already on: AirPods Pro
 .fi
 .RE
 .PP

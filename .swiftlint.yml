@@ -3,3 +3,4 @@ disabled_rules:
   - large_tuple
   - force_cast
   - opening_brace
+  - trailing_comma
